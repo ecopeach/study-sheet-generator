@@ -1,0 +1,1619 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>초등 시험지 생성기 — 받아쓰기 · 영어 단어 · 수학 연산</title>
+<meta name="description" content="받아쓰기, 영어 단어, 수학 연산 시험지를 브라우저에서 바로 만들고 A4로 인쇄·PDF 저장하는 무료 도구. 설치·서버·로그인 없이 동작합니다.">
+<style>
+/* ============================================================
+   기본 · 테마
+   ============================================================ */
+*,*::before,*::after{ box-sizing:border-box; }
+html{ -webkit-text-size-adjust:100%; }
+:root{
+  --bg:#F5F0E6;
+  --surface:#FFFFFF;
+  --ink:#2B2622;
+  --ink-soft:#4E463D;
+  --muted:#857B6E;
+  --line:#E7DFD2;
+  --line-strong:#D3C8B6;
+  --field:#FBF8F2;
+  --accent:#D96A3B;
+  --accent-dark:#B4532A;
+  --accent-soft:#FBECE3;
+  --accent-ink:#93421F;
+  --shadow:0 1px 2px rgba(43,38,34,.05), 0 12px 32px -14px rgba(43,38,34,.22);
+  --font:"Pretendard","Pretendard Variable","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR","Noto Sans CJK KR","NanumGothic",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+body[data-tab="vocab"]{ --accent:#4B8C64; --accent-dark:#3A7150; --accent-soft:#E7F2EA; --accent-ink:#2F5F42; }
+body[data-tab="math"]{ --accent:#4A6FA5; --accent-dark:#395A88; --accent-soft:#E8EFF8; --accent-ink:#2C4A76; }
+
+body{
+  margin:0; color:var(--ink); font-family:var(--font); font-size:15px; line-height:1.5;
+  background:
+    radial-gradient(900px 460px at 88% -140px, rgba(217,106,59,.12), transparent 62%),
+    radial-gradient(820px 480px at -140px 320px, rgba(122,104,82,.08), transparent 60%),
+    var(--bg);
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+  transition:background-color .2s;
+}
+button{ font-family:inherit; }
+svg{ display:block; }
+
+/* ============================================================
+   App 셸
+   ============================================================ */
+.app{ max-width:1280px; margin:0 auto; padding:0 24px 64px; }
+
+.topbar{ display:flex; align-items:center; gap:18px; padding:22px 0 18px; }
+.brand{ display:flex; align-items:center; gap:12px; flex:none; }
+.brand-mark{ width:44px; height:44px; border-radius:14px; background:var(--accent); color:#fff; display:grid; place-items:center; box-shadow:0 8px 18px -8px var(--accent); transition:background .25s; }
+.brand-mark svg{ width:23px; height:23px; }
+.brand-text h1{ margin:0; font-size:18.5px; font-weight:900; letter-spacing:-.02em; line-height:1.25; }
+.brand-text p{ margin:2px 0 0; font-size:12px; font-weight:600; color:var(--muted); letter-spacing:.01em; }
+
+.tabs{ display:flex; gap:4px; background:#fff; border:1px solid var(--line); padding:4px; border-radius:999px; margin:0 auto; box-shadow:0 4px 14px -10px rgba(43,38,34,.35); }
+.tab{ display:inline-flex; align-items:center; gap:7px; border:0; background:transparent; padding:9px 18px; border-radius:999px; font-size:14px; font-weight:800; color:var(--ink-soft); cursor:pointer; white-space:nowrap; transition:background .18s,color .18s,box-shadow .18s; }
+.tab svg{ width:16px; height:16px; flex:none; }
+.tab:hover{ background:#F7F2E9; color:var(--ink); }
+.tab.active{ background:var(--accent); color:#fff; box-shadow:0 6px 14px -7px var(--accent); }
+.tab.active:hover{ background:var(--accent); color:#fff; }
+.tab:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+/* 버튼 */
+.btn{ display:inline-flex; align-items:center; justify-content:center; gap:8px; height:42px; padding:0 16px; border-radius:12px; border:1.5px solid transparent; font-size:14px; font-weight:800; cursor:pointer; white-space:nowrap; transition:background .15s,border-color .15s,box-shadow .15s,transform .05s; text-decoration:none; }
+.btn svg{ width:17px; height:17px; flex:none; }
+.btn:active{ transform:translateY(1px); }
+.btn:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.btn-primary{ background:var(--accent); color:#fff; box-shadow:0 8px 18px -9px var(--accent); }
+.btn-primary:hover{ background:var(--accent-dark); }
+.btn-outline{ background:#fff; border-color:var(--line-strong); color:var(--ink); }
+.btn-outline:hover{ border-color:#B5A78F; background:#FFFDF8; }
+.btn-block{ width:100%; }
+.btn-print{ flex:none; }
+.print-short{ display:none; }
+.btn-print svg{ width:18px; height:18px; }
+
+/* ============================================================
+   레이아웃
+   ============================================================ */
+.layout{ display:grid; grid-template-columns:372px minmax(0,1fr); gap:26px; align-items:start; }
+
+/* ---------- 설정 패널 ---------- */
+.panel{ background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); position:sticky; top:16px; max-height:calc(100vh - 32px); overflow-y:auto; scrollbar-width:thin; scrollbar-color:#D8CFBF transparent; }
+.panel::-webkit-scrollbar{ width:8px; }
+.panel::-webkit-scrollbar-thumb{ background:#DCD3C3; border-radius:8px; border:2px solid #fff; }
+
+.group{ padding:18px 20px 20px; border-bottom:1px solid var(--line); }
+.group-title{ font-size:12px; font-weight:800; letter-spacing:.08em; color:var(--muted); margin:0 0 12px; display:flex; align-items:center; gap:8px; }
+.group-title::after{ content:""; flex:1; height:1px; background:var(--line); }
+
+.field-label{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13px; font-weight:800; color:var(--ink-soft); margin:0 0 7px; }
+.label-hint{ font-size:11.5px; font-weight:600; color:var(--muted); letter-spacing:0; }
+.sub-label{ font-size:12px; font-weight:700; color:var(--muted); margin:0 0 6px; }
+.field-block{ margin-top:16px; }
+
+.input,.textarea,.select{ width:100%; border:1.5px solid var(--line-strong); background:var(--field); border-radius:12px; font-family:inherit; font-size:14px; color:var(--ink); padding:10px 12px; outline:none; transition:border-color .15s, box-shadow .15s, background .15s; }
+.input{ height:42px; }
+.input::placeholder,.textarea::placeholder{ color:#A99F90; }
+.textarea{ min-height:168px; resize:vertical; line-height:1.65; display:block; }
+.select{ height:42px; padding:0 32px 0 12px; appearance:none; -webkit-appearance:none; cursor:pointer; background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23857B6E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>"); background-repeat:no-repeat; background-position:right 12px center; }
+.input:focus,.textarea:focus,.select:focus{ border-color:var(--accent); background:#fff; box-shadow:0 0 0 3px var(--accent-soft); }
+
+.example-row{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:14px; }
+.ex-btn{ border:1.5px solid var(--line); background:var(--field); border-radius:12px; padding:8px 8px 9px; font-size:12px; font-weight:600; color:var(--ink-soft); cursor:pointer; text-align:center; line-height:1.35; transition:border-color .15s, background .15s; }
+.ex-btn b{ display:block; font-size:13.5px; font-weight:800; color:var(--ink); margin-bottom:1px; }
+.ex-btn:hover{ border-color:var(--accent); background:var(--accent-soft); }
+.ex-btn.active{ border-color:var(--accent); background:var(--accent-soft); color:var(--accent-ink); }
+.ex-btn.active b{ color:var(--accent-ink); }
+
+.parse-note{ font-size:12px; font-weight:700; color:var(--accent-ink); margin-top:7px; min-height:18px; line-height:1.4; }
+.parse-note.warn{ color:#A9561F; }
+.parse-note.muted{ color:var(--muted); font-weight:600; }
+
+.helper{ font-size:12px; color:var(--muted); margin-top:7px; line-height:1.5; }
+.helper.center{ text-align:center; }
+
+/* segmented */
+.seg{ display:flex; background:#F1EBDF; border-radius:12px; padding:3px; gap:3px; }
+.seg-btn{ flex:1; border:0; background:transparent; padding:8px 4px; border-radius:9px; font-size:13.5px; font-weight:700; color:var(--muted); cursor:pointer; white-space:nowrap; transition:background .15s,color .15s,box-shadow .15s; }
+.seg-btn:hover{ color:var(--ink); }
+.seg-btn.active{ background:#fff; color:var(--accent-ink); box-shadow:0 1px 3px rgba(43,38,34,.16); }
+.seg-btn:focus-visible{ outline:2px solid var(--accent); outline-offset:1px; }
+
+/* chips */
+.chips{ display:flex; flex-wrap:wrap; gap:8px; }
+.chip{ border:1.5px solid var(--line-strong); background:var(--field); border-radius:999px; padding:8px 14px; font-size:13.5px; font-weight:700; color:var(--ink-soft); cursor:pointer; transition:background .15s,border-color .15s,color .15s; }
+.chip:hover{ border-color:#B5A78F; }
+.chip.active{ background:var(--accent); border-color:var(--accent); color:#fff; box-shadow:0 5px 12px -6px var(--accent); }
+.chip.chip-mixed{ border-style:dashed; }
+.chip.chip-mixed.active{ border-style:solid; }
+.chip:disabled{ opacity:.38; cursor:not-allowed; }
+.chip:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+/* radio cards */
+.rcards{ display:flex; flex-direction:column; gap:8px; }
+.rcard{ display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:var(--field); position:relative; transition:border-color .15s,background .15s; }
+.rcard input{ position:absolute; opacity:0; pointer-events:none; }
+.rcard::before{ content:""; width:16px; height:16px; border-radius:50%; border:1.5px solid #C2B7A4; margin-top:3px; flex:none; background:#fff; transition:border .15s; }
+.rcard:hover{ border-color:#C3B6A1; }
+.rcard:has(input:checked){ border-color:var(--accent); background:var(--accent-soft); }
+.rcard:has(input:checked)::before{ border:5px solid var(--accent); }
+.rcard:has(input:focus-visible){ outline:2px solid var(--accent); outline-offset:2px; }
+.rc-text{ display:flex; flex-direction:column; gap:1px; min-width:0; }
+.rc-text b{ font-size:13.5px; font-weight:800; color:var(--ink); }
+.rc-text small{ font-size:11.5px; color:var(--muted); line-height:1.45; }
+
+/* switch */
+.switch-row{ display:flex; align-items:center; justify-content:space-between; gap:14px; margin-top:16px; }
+.switch-row.compact{ margin-top:14px; }
+.switch-text{ display:flex; flex-direction:column; gap:1px; min-width:0; }
+.switch-text b{ font-size:13.5px; font-weight:800; color:var(--ink); }
+.switch-text small{ font-size:11.5px; color:var(--muted); line-height:1.45; }
+.switch{ position:relative; display:inline-block; width:44px; height:26px; flex:none; }
+.switch input{ position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer; z-index:2; }
+.switch-track{ position:absolute; inset:0; background:#D9D0C1; border-radius:999px; transition:background .2s; }
+.switch-thumb{ position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.22); transition:transform .2s; }
+.switch input:checked + .switch-track{ background:var(--accent); }
+.switch input:checked + .switch-track .switch-thumb{ transform:translateX(18px); }
+.switch input:focus-visible + .switch-track{ outline:2px solid var(--accent); outline-offset:2px; }
+
+.two-col{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.two-col .field-label{ margin-bottom:6px; }
+
+.count-limit-row{ margin-top:14px; }
+.btn-block + .helper{ margin-top:8px; }
+
+.save-note{ display:flex; gap:9px; align-items:flex-start; padding:13px 20px 15px; font-size:11.5px; line-height:1.5; color:var(--muted); background:#FAF6EE; border-radius:0 0 18px 18px; }
+.save-note svg{ width:15px; height:15px; flex:none; margin-top:1px; color:#7E9B7F; }
+.save-note b{ color:var(--ink-soft); font-weight:700; }
+.mobile-print{ display:none; padding:0 20px 18px; }
+
+.tab-panel{ display:none; }
+body[data-tab="dictation"] .tab-panel[data-panel="dictation"],
+body[data-tab="vocab"] .tab-panel[data-panel="vocab"],
+body[data-tab="math"] .tab-panel[data-panel="math"]{ display:block; }
+
+/* ---------- 미리보기 ---------- */
+.preview-col{ min-width:0; }
+.preview-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; padding:0 4px; }
+.preview-title{ display:flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:var(--ink-soft); letter-spacing:.03em; }
+.preview-title::before{ content:""; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+.preview-meta{ font-size:12px; font-weight:700; color:var(--muted); background:#fff; border:1px solid var(--line); padding:5px 12px; border-radius:999px; white-space:nowrap; }
+
+.pages{ display:flex; flex-direction:column; align-items:center; gap:22px; --zoom:1; }
+.page-stage{ position:relative; width:100%; height:1123px; }
+.page-holder{ position:absolute; left:50%; top:0; width:794px; height:1123px; margin-left:-397px; transform-origin:top center; transform:scale(var(--zoom,1)); }
+
+/* ---------- A4 시험지 (화면 = 인쇄 동일 좌표계) ---------- */
+.page{
+  width:794px; height:1123px; padding:50px 48px 34px; background:#fff; color:#2B2622;
+  display:flex; flex-direction:column; overflow:hidden;
+  border-radius:6px;
+  box-shadow:0 1px 2px rgba(43,38,34,.08), 0 22px 44px -22px rgba(43,38,34,.4), 0 0 0 1px rgba(43,38,34,.05);
+  font-family:var(--font);
+}
+.sheet-head{ flex:none; border-bottom:2px solid #2B2622; padding-bottom:12px; margin-bottom:16px; }
+.sheet-title{ margin:0; text-align:center; font-size:25px; font-weight:800; letter-spacing:-.02em; line-height:1.3; word-break:keep-all; overflow-wrap:anywhere; }
+.sheet-info{ display:flex; align-items:flex-end; gap:22px; margin-top:14px; font-size:13.5px; color:#3A342E; }
+.sheet-info .f{ display:flex; align-items:flex-end; gap:5px; min-width:0; }
+.sheet-info .lbl{ font-weight:800; color:#3A342E; white-space:nowrap; }
+.sheet-info .unit{ font-weight:600; color:#5C554C; white-space:nowrap; }
+.sheet-info .ln{ display:inline-block; border-bottom:1.5px solid #948C80; height:1.15em; }
+.sheet-info .ln.w2{ width:1.9em; }
+.sheet-info .ln.w3{ width:3.3em; }
+.sheet-info .f-name{ flex:1; }
+.sheet-info .f-name .ln{ flex:1; min-width:50px; max-width:200px; }
+.sheet-meta{ display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:11px; font-size:12.5px; }
+.sheet-meta .instr{ display:inline-flex; align-items:center; gap:7px; color:#554E45; font-weight:600; line-height:1.4; }
+.sheet-meta .instr::before{ content:""; width:6px; height:6px; border-radius:50%; background:var(--accent); flex:none; }
+.sheet-meta .count{ font-weight:800; color:#6B6359; white-space:nowrap; flex:none; }
+
+.answer-top{ display:flex; align-items:center; justify-content:center; gap:12px; }
+.answer-chip{ background:var(--accent); color:#fff; font-size:12.5px; font-weight:800; letter-spacing:.08em; padding:4px 12px 4px 14px; border-radius:999px; white-space:nowrap; flex:none; }
+.sheet-title.left{ text-align:left; }
+
+.sheet-body{ flex:1; min-height:0; overflow:hidden; font-size:calc(16px * var(--fit, 1)); line-height:1.5; color:#2B2622; padding-bottom:14px; }
+
+.empty-body{ height:100%; display:flex; align-items:center; justify-content:center; text-align:center; color:#9A9184; font-size:1.05em; border:2px dashed #DDD5C6; border-radius:0.8em; line-height:1.7; padding:1em; }
+
+/* ---------- 받아쓰기 ---------- */
+.d-list{ display:flex; flex-direction:column; }
+.d-item{ display:flex; align-items:flex-start; gap:0.5em; }
+.d-item + .d-item{ margin-top:0.7em; }
+.d-num{ flex:none; width:1.5em; text-align:right; font-weight:800; font-size:1.02em; line-height:1; padding-top:0.9em; font-variant-numeric:tabular-nums; }
+.d-write{ flex:1; min-width:0; }
+.cell-row{ display:grid; grid-template-columns:repeat(14, 1fr); gap:2px; }
+.cell-row + .cell-row{ margin-top:2px; }
+.cell{ height:2.85em; border:1.4px solid #A39B8E; border-radius:0.16em; background:#fff; }
+.u-row{ display:grid; grid-template-columns:repeat(14, 1fr); }
+.u-row + .u-row{ margin-top:0.34em; }
+.ucell{ height:2.3em; border-bottom:1.6px solid #8F8779; }
+.ucell + .ucell{ border-left:1px dotted #D9D2C6; }
+
+/* ---------- 영어 단어 ---------- */
+.v-list{ display:flex; flex-direction:column; }
+.v-item.row{ display:flex; align-items:baseline; gap:0.55em; padding:0.6em 0; border-bottom:1px dashed #DDD5C6; }
+.v-item.row:last-child{ border-bottom:0; }
+.v-num{ flex:none; font-weight:800; color:#3A342E; width:1.5em; text-align:right; font-variant-numeric:tabular-nums; }
+.v-prompt{ font-weight:700; font-size:1.12em; letter-spacing:.005em; }
+.v-blank-line{ flex:1; border-bottom:1.6px solid #8F8779; height:1.35em; min-width:4em; align-self:flex-end; }
+.v-grid{ display:grid; grid-template-columns:1fr 1fr; column-gap:2em; row-gap:0.15em; }
+.v-item.card{ padding:0.62em 0 0.5em; border-bottom:1px dashed #DDD5C6; }
+.v-top{ display:flex; align-items:center; gap:0.55em; min-height:2.1em; }
+.v-top .v-num{ width:1.4em; }
+.v-item.card .v-blank-line{ display:block; margin-top:0.3em; margin-left:1.95em; height:1.3em; flex:none; min-width:0; }
+.v-lboxes{ display:inline-flex; flex-wrap:wrap; align-items:center; gap:0.16em; }
+.lbox{ display:inline-flex; align-items:center; justify-content:center; width:1.55em; height:1.85em; border:1.4px solid #A39B8E; border-radius:0.22em; font-weight:800; font-size:0.97em; background:#fff; }
+.lbox.blank{ background:var(--accent-soft); border-style:dashed; border-color:#B9AE9B; }
+.lspace{ display:inline-block; width:0.55em; }
+.v-hint{ color:#7B7367; font-size:0.92em; font-weight:600; }
+.v-item.card .v-hint{ margin-top:0.28em; margin-left:1.95em; }
+.v-hint.inline{ margin-left:0.15em; }
+
+/* ---------- 수학 ---------- */
+.m-grid{ display:grid; column-gap:1.1em; row-gap:1.05em; align-items:start; }
+.m-grid.vert{ row-gap:0.95em; }
+.m-item{ display:flex; align-items:baseline; gap:0.4em; font-size:1.08em; white-space:nowrap; }
+.m-num{ flex:none; font-weight:800; color:#3A342E; min-width:1.5em; font-variant-numeric:tabular-nums; }
+.m-expr{ font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:.01em; }
+.m-ansline{ flex:1; min-width:1.8em; border-bottom:1.6px solid #8F8779; height:1.25em; align-self:flex-end; }
+
+.m-item-vert{ position:relative; padding-left:1.75em; padding-top:0.15em; font-size:1.1em; }
+.m-item-vert .m-num{ position:absolute; left:0; top:0.4em; min-width:0; }
+.v-calc{ width:calc(var(--d, 3) * 0.66em + 1.5em); padding-bottom:1.45em; font-variant-numeric:tabular-nums; }
+.v-line{ display:flex; align-items:baseline; }
+.v-op{ flex:none; width:1.15em; text-align:center; font-weight:700; }
+.v-val{ flex:1; text-align:right; font-weight:600; }
+.v-rule{ height:2.2px; background:#2B2622; border-radius:2px; margin-top:0.12em; }
+.v-calc-div{ width:auto; padding-top:1.15em; padding-bottom:1.5em; }
+.v-div{ display:inline-flex; align-items:flex-end; }
+.v-divisor{ font-weight:600; padding-bottom:0.08em; }
+.v-paren{ font-weight:600; font-size:1.35em; line-height:0.8; padding:0 0.14em 0.05em; transform:translateY(0.08em); }
+.v-dividend{ font-weight:600; border-top:2.2px solid #2B2622; padding:0.18em 0.35em 0.02em 0.35em; min-width:calc(var(--d, 3) * 0.5em); text-align:center; }
+
+/* ---------- 정답지 ---------- */
+.ans-list{ display:flex; flex-direction:column; }
+.ans-list.two-col{ display:grid; grid-template-columns:1fr 1fr; column-gap:1.8em; }
+.ans-item{ display:flex; gap:0.6em; align-items:baseline; padding:0.42em 0; border-bottom:1px dashed #E0D8C9; font-size:1em; line-height:1.45; min-width:0; }
+.ans-num{ flex:none; width:1.5em; text-align:right; font-weight:800; color:var(--accent-ink); font-variant-numeric:tabular-nums; }
+.ans-text{ font-weight:500; }
+.ans-vlist{ display:grid; grid-template-columns:1fr 1fr; column-gap:1.8em; }
+.v-ans-word{ font-weight:700; }
+.v-ans-sep{ color:#9A9286; }
+.v-ans-mean{ color:#4A433B; }
+.ans-math{ display:grid; column-gap:1em; row-gap:0.3em; }
+.ans-math .ans-item{ border-bottom:1px solid #ECE5D8; padding:0.28em 0; }
+.ans-val{ font-weight:800; font-variant-numeric:tabular-nums; }
+.ans-expr{ font-weight:500; color:#4A433B; font-variant-numeric:tabular-nums; }
+
+/* 토스트 */
+.toast{ position:fixed; left:50%; bottom:26px; transform:translate(-50%, 16px); background:#2B2622; color:#fff; font-size:13.5px; font-weight:700; padding:11px 20px; border-radius:999px; box-shadow:0 12px 28px -10px rgba(0,0,0,.45); opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:50; max-width:calc(100vw - 32px); text-align:center; }
+.toast.show{ opacity:1; transform:translate(-50%, 0); }
+
+/* ============================================================
+   반응형
+   ============================================================ */
+@media (max-width: 1020px){
+  .app{ padding:0 14px 48px; }
+  .topbar{ flex-wrap:wrap; gap:12px; padding:16px 0 14px; }
+  .brand{ margin-right:auto; }
+  .tabs{ order:3; width:100%; margin:0; overflow-x:auto; }
+  .tab{ flex:1; justify-content:center; padding:9px 8px; font-size:13.5px; }
+  .layout{ grid-template-columns:1fr; gap:18px; }
+  .panel{ position:static; max-height:none; overflow:visible; }
+  .mobile-print{ display:block; }
+}
+@media (max-width: 560px){
+  .brand-mark{ width:38px; height:38px; border-radius:12px; }
+  .brand-text h1{ font-size:16px; }
+  .brand-text p{ font-size:11px; }
+  .btn-print{ height:38px; padding:0 12px; font-size:13px; }
+  .print-long{ display:none; }
+  .print-short{ display:inline; }
+  .group{ padding:16px 16px 18px; }
+}
+
+/* ============================================================
+   인쇄 / PDF 저장
+   ============================================================ */
+@page{ size:A4 portrait; margin:0; }
+@media print{
+  html, body{ background:#fff !important; margin:0 !important; padding:0 !important; min-height:0; }
+  body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .topbar, .panel, .preview-head, .toast{ display:none !important; }
+  .app{ max-width:none; margin:0; padding:0; }
+  .layout{ display:block; }
+  .preview-col{ margin:0; padding:0; }
+  .pages{ display:block; }
+  .page-stage{ width:auto !important; height:auto !important; margin:0 !important; }
+  .page-holder{ position:static !important; width:auto !important; height:auto !important; margin:0 !important; transform:none !important; }
+  .page{ width:210mm; height:296.5mm; border-radius:0; box-shadow:none; margin:0; overflow:hidden; break-after:page; page-break-after:always; }
+  .page-stage:last-child .page{ break-after:auto; page-break-after:auto; }
+}
+</style>
+</head>
+<body data-tab="dictation">
+
+<div class="app">
+
+  <!-- 상단 바 -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2.5H6.5A2 2 0 0 0 4.5 4.5v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5"/><path d="M8.5 13h7"/><path d="M8.5 17h4.5"/></svg>
+      </div>
+      <div class="brand-text">
+        <h1>초등 시험지 생성기</h1>
+        <p>받아쓰기 · 영어 단어 · 수학 연산</p>
+      </div>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="시험지 종류">
+      <button type="button" class="tab active" role="tab" data-tab="dictation" aria-selected="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        받아쓰기
+      </button>
+      <button type="button" class="tab" role="tab" data-tab="vocab" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>
+        영어 단어
+      </button>
+      <button type="button" class="tab" role="tab" data-tab="math" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><line x1="8.5" y1="7" x2="15.5" y2="7"/><line x1="8.5" y1="12" x2="8.51" y2="12"/><line x1="12" y1="12" x2="12.01" y2="12"/><line x1="15.5" y1="12" x2="15.51" y2="12"/><line x1="8.5" y1="16.5" x2="8.51" y2="16.5"/><line x1="12" y1="16.5" x2="12.01" y2="16.5"/><line x1="15.5" y1="16.5" x2="15.51" y2="16.5"/></svg>
+        수학 연산
+      </button>
+    </nav>
+
+    <button type="button" class="btn btn-primary btn-print" id="printBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      <span class="print-long">A4 인쇄 / PDF 저장</span><span class="print-short">인쇄 / PDF</span>
+    </button>
+  </header>
+
+  <main class="layout">
+
+    <!-- 설정 패널 -->
+    <aside class="panel" aria-label="시험지 설정">
+
+      <div class="group">
+        <div class="group-title">시험지 공통</div>
+        <label class="field-label" for="titleInput">시험지 제목</label>
+        <input type="text" id="titleInput" class="input" maxlength="44" autocomplete="off" placeholder="예: 3학년 1반 받아쓰기 시험">
+        <div class="switch-row">
+          <div class="switch-text">
+            <b>정답지 함께 만들기</b>
+            <small>켜면 2페이지에 깔끔한 정답지가 추가됩니다.</small>
+          </div>
+          <label class="switch"><input type="checkbox" id="answerToggle" aria-label="정답지 함께 만들기"><span class="switch-track"><span class="switch-thumb"></span></span></label>
+        </div>
+      </div>
+
+      <!-- 탭 1: 받아쓰기 -->
+      <div class="group tab-panel" data-panel="dictation">
+        <div class="group-title">받아쓰기 문장</div>
+        <div class="sub-label">예시 급수 세트</div>
+        <div class="example-row">
+          <button type="button" class="ex-btn" data-dict-example="easy"><b>초1~2</b>쉬운 문장 10개</button>
+          <button type="button" class="ex-btn" data-dict-example="hard"><b>초3~4</b>맞춤법 도전 10개</button>
+        </div>
+        <label class="field-label" for="dictText">문장 입력 <span class="label-hint">한 줄에 한 문장</span></label>
+        <textarea id="dictText" class="textarea" rows="9" spellcheck="false" placeholder="오늘은 날씨가 참 맑습니다."></textarea>
+        <div class="parse-note" id="dictCount"></div>
+
+        <div class="field-block">
+          <div class="field-label">쓰기 칸 스타일</div>
+          <div class="seg" role="group" aria-label="쓰기 칸 스타일">
+            <button type="button" class="seg-btn active" data-dict-style="grid" aria-pressed="true">네모칸</button>
+            <button type="button" class="seg-btn" data-dict-style="underline" aria-pressed="false">밑줄형</button>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-label">문장당 줄 수 <span class="label-hint">빈칸 조절</span></div>
+          <div class="seg" role="group" aria-label="문장당 줄 수">
+            <button type="button" class="seg-btn active" data-dict-lines="auto" aria-pressed="true">자동</button>
+            <button type="button" class="seg-btn" data-dict-lines="1" aria-pressed="false">1줄</button>
+            <button type="button" class="seg-btn" data-dict-lines="2" aria-pressed="false">2줄</button>
+            <button type="button" class="seg-btn" data-dict-lines="3" aria-pressed="false">3줄</button>
+          </div>
+          <div class="helper">자동은 문장 길이에 맞춰 칸 수를 정합니다.</div>
+        </div>
+
+        <div class="switch-row compact">
+          <div class="switch-text"><b>번호 매기기</b></div>
+          <label class="switch"><input type="checkbox" id="dictNumbering" checked aria-label="번호 매기기"><span class="switch-track"><span class="switch-thumb"></span></span></label>
+        </div>
+
+        <div class="field-block">
+          <button type="button" class="btn btn-outline btn-block" id="dictShuffle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            문제 섞기
+          </button>
+        </div>
+      </div>
+
+      <!-- 탭 2: 영어 단어 -->
+      <div class="group tab-panel" data-panel="vocab">
+        <div class="group-title">영어 단어</div>
+        <div class="sub-label">예시 세트</div>
+        <div class="example-row">
+          <button type="button" class="ex-btn" data-vocab-example="living"><b>초등 기초 생활</b>단어 15개</button>
+          <button type="button" class="ex-btn" data-vocab-example="action"><b>초등 필수 동사·형용사</b>15개</button>
+        </div>
+        <label class="field-label" for="vocabText">단어 입력 <span class="label-hint">쉼표 · 탭 · 하이픈 자동 인식</span></label>
+        <textarea id="vocabText" class="textarea" rows="9" spellcheck="false" placeholder="apple, 사과"></textarea>
+        <div class="parse-note" id="vocabCount"></div>
+
+        <div class="field-block">
+          <div class="field-label">출제 모드</div>
+          <div class="rcards" role="radiogroup" aria-label="출제 모드">
+            <label class="rcard"><input type="radio" name="vocabMode" value="en-ko" checked><span class="rc-text"><b>영 → 한 뜻 쓰기</b><small>영어 단어를 보고 우리말 뜻을 씁니다.</small></span></label>
+            <label class="rcard"><input type="radio" name="vocabMode" value="ko-en"><span class="rc-text"><b>한 → 영 스펠링 쓰기</b><small>우리말 뜻을 보고 영어 단어를 씁니다.</small></span></label>
+            <label class="rcard"><input type="radio" name="vocabMode" value="blank"><span class="rc-text"><b>철자 빈칸 힌트</b><small>일부 철자를 비워 두어 빈칸을 채웁니다. (예: a _ _ l e)</small></span></label>
+          </div>
+        </div>
+
+        <div class="field-block two-col">
+          <div>
+            <div class="field-label">레이아웃</div>
+            <div class="seg" role="group" aria-label="레이아웃">
+              <button type="button" class="seg-btn active" data-vocab-layout="2col" aria-pressed="true">2단</button>
+              <button type="button" class="seg-btn" data-vocab-layout="1col" aria-pressed="false">1단</button>
+            </div>
+          </div>
+          <div>
+            <label class="field-label" for="vocabCountSelect">문제 수</label>
+            <select id="vocabCountSelect" class="select"></select>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <button type="button" class="btn btn-outline btn-block" id="vocabShuffle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            문제 섞기
+          </button>
+        </div>
+      </div>
+
+      <!-- 탭 3: 수학 연산 -->
+      <div class="group tab-panel" data-panel="math">
+        <div class="group-title">연산 설정</div>
+        <div class="field-block" style="margin-top:0">
+          <div class="field-label">연산 종류 <span class="label-hint">여러 개 선택 가능</span></div>
+          <div class="chips" role="group" aria-label="연산 종류">
+            <button type="button" class="chip active" data-math-op="add" aria-pressed="true">＋ 덧셈</button>
+            <button type="button" class="chip active" data-math-op="sub" aria-pressed="true">− 뺄셈</button>
+            <button type="button" class="chip" data-math-op="mul" aria-pressed="false">× 곱셈</button>
+            <button type="button" class="chip" data-math-op="div" aria-pressed="false">÷ 나눗셈</button>
+            <button type="button" class="chip chip-mixed" data-math-op="mixed" aria-pressed="false">사칙 혼합</button>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-label">난이도</div>
+          <div class="rcards" role="radiogroup" aria-label="난이도">
+            <label class="rcard"><input type="radio" name="mathLevel" value="1" checked><span class="rc-text"><b>초1~2 · 한/두 자리</b><small>두 자리 수 덧셈·뺄셈, 구구단, 나눗셈</small></span></label>
+            <label class="rcard"><input type="radio" name="mathLevel" value="2"><span class="rc-text"><b>초3~4 · 두/세 자리</b><small>세 자리 수, 구구단, 나머지 없는 나눗셈</small></span></label>
+            <label class="rcard"><input type="radio" name="mathLevel" value="3"><span class="rc-text"><b>초5~6 · 큰 수 · 혼합 연산</b><small>다섯 자리 수, 큰 수 곱셈·나눗셈, 식 계산(혼합)</small></span></label>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-label">표시 방식</div>
+          <div class="seg" role="group" aria-label="표시 방식">
+            <button type="button" class="seg-btn active" data-math-style="horizontal" aria-pressed="true">가로셈</button>
+            <button type="button" class="seg-btn" data-math-style="vertical" aria-pressed="false">세로셈</button>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <div class="field-label">문제 수</div>
+          <div class="seg" role="group" aria-label="문제 수">
+            <button type="button" class="seg-btn active" data-math-count="10" aria-pressed="true">10문제</button>
+            <button type="button" class="seg-btn" data-math-count="20" aria-pressed="false">20문제</button>
+            <button type="button" class="seg-btn" data-math-count="30" aria-pressed="false">30문제</button>
+          </div>
+        </div>
+
+        <div class="field-block">
+          <button type="button" class="btn btn-primary btn-block" id="mathRegen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+            새 문제 만들기
+          </button>
+          <div class="helper center">누를 때마다 겹치지 않는 새 문제가 만들어집니다.</div>
+        </div>
+      </div>
+
+      <div class="save-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+        <span>입력 내용은 <b>이 브라우저에만 자동 저장</b>되며, 어디에도 전송되지 않습니다. (서버·로그인 없음)</span>
+      </div>
+
+      <div class="mobile-print">
+        <button type="button" class="btn btn-primary btn-block" id="printBtnMobile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          A4 인쇄 / PDF 저장
+        </button>
+      </div>
+    </aside>
+
+    <!-- 미리보기 -->
+    <section class="preview-col" aria-label="A4 미리보기">
+      <div class="preview-head">
+        <div class="preview-title">실시간 미리보기</div>
+        <div class="preview-meta" id="pageCount">A4 · 1쪽</div>
+      </div>
+      <div class="pages" id="pages"></div>
+    </section>
+
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<noscript>
+  <p style="text-align:center;padding:24px">이 도구는 자바스크립트가 켜져 있어야 작동합니다. 브라우저 설정에서 자바스크립트를 허용해 주세요.</p>
+</noscript>
+
+<!--
+  ============================================================
+  향후 링크/광고 영역
+  ------------------------------------------------------------
+  이 파일 하단(또는 .app 아래)에 애드센스 광고 슬롯, '도레미쌤'
+  블로그 링크, 프리미엄 안내 등 외부 판매/광고 요소를 추가할 수
+  있도록 자리를 비워 두었습니다. 현재 화면과 인쇄물에는 아무것도
+  표시되지 않습니다.
+  ============================================================
+-->
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   상수 · 예시 데이터
+   ============================================================ */
+const PAGE_W = 794, PAGE_H = 1123, DICT_COLS = 14;
+const STORAGE_KEY = 'elementary-study-sheet-generator:v1';
+const ALL_OPS = ['add', 'sub', 'mul', 'div'];
+const SYM = { add: '+', sub: '−', mul: '×', div: '÷' };
+
+const EXAMPLES = {
+  dictation: {
+    easy: [
+      '오늘은 날씨가 참 맑습니다.',
+      '나는 아침에 우유를 마셨습니다.',
+      '친구와 함께 공원에서 놀았습니다.',
+      '엄마는 맛있는 김치찌개를 끓이셨습니다.',
+      '고양이가 창가에서 낮잠을 잤습니다.',
+      '나는 도서관에서 재미있는 책을 빌렸습니다.',
+      '아빠와 함께 자전거를 탔습니다.',
+      '봄이 오면 예쁜 꽃이 핍니다.',
+      '동생은 장난감 자동차를 좋아합니다.',
+      '오늘 저녁에는 별이 아주 많이 보였습니다.'
+    ].join('\n'),
+    hard: [
+      '내일 아침까지 숙제를 끝내야 해서 서둘렀습니다.',
+      '받아쓰기를 잘하려면 또박또박 천천히 써야 합니다.',
+      '왜냐하면 꼼꼼하게 확인하는 습관이 중요하기 때문입니다.',
+      '언젠가는 꼭 멋진 작가가 될 거라고 생각했습니다.',
+      '웬만하면 약속한 시간은 꼭 지키는 것이 좋습니다.',
+      '어떻게 하면 될까 고민하던 끝에 좋은 방법을 찾았습니다.',
+      '오랜만에 만난 친구와 이야기를 나누느라 시간 가는 줄 몰랐습니다.',
+      '설거지를 끝낸 뒤에 책상 위를 깨끗이 정리했습니다.',
+      '매일 조금씩 연습하면 실력이 차츰 늘어납니다.',
+      '틀린 글자는 다시 한 번 써 보며 바르게 익혔습니다.'
+    ].join('\n')
+  },
+  vocab: {
+    living: [
+      'apple, 사과', 'banana, 바나나', 'book, 책', 'pencil, 연필', 'water, 물',
+      'milk, 우유', 'school, 학교', 'friend, 친구', 'family, 가족', 'house, 집',
+      'dog, 개', 'cat, 고양이', 'bread, 빵', 'chair, 의자', 'window, 창문'
+    ].join('\n'),
+    action: [
+      'run, 달리다', 'jump, 뛰다', 'swim, 수영하다', 'read, 읽다', 'write, 쓰다',
+      'listen, 듣다', 'walk, 걷다', 'eat, 먹다', 'sleep, 자다', 'study, 공부하다',
+      'happy, 행복한', 'sad, 슬픈', 'big, 큰', 'small, 작은', 'fast, 빠른'
+    ].join('\n')
+  }
+};
+
+const DEFAULT_TITLES = { dictation: '받아쓰기 시험', vocab: '영어 단어 시험', math: '수학 연산 문제' };
+const TITLE_PLACEHOLDERS = {
+  dictation: '예: 3학년 1반 받아쓰기 시험',
+  vocab: '예: 4학년 영어 단어 시험',
+  math: '예: 2학년 수학 연산 문제'
+};
+
+/* ============================================================
+   유틸
+   ============================================================ */
+const $ = (sel, root) => (root || document).querySelector(sel);
+const $$ = (sel, root) => Array.prototype.slice.call((root || document).querySelectorAll(sel));
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function randInt(min, max){ return Math.floor(Math.random() * (max - min + 1)) + min; }
+function pick(arr){ return arr[Math.floor(Math.random() * arr.length)]; }
+
+/* ============================================================
+   상태 · 저장
+   ============================================================ */
+function defaultState(){
+  return {
+    tab: 'dictation',
+    answerKey: false,
+    titles: { dictation: DEFAULT_TITLES.dictation, vocab: DEFAULT_TITLES.vocab, math: DEFAULT_TITLES.math },
+    dictation: { text: EXAMPLES.dictation.easy, style: 'grid', lines: 'auto', numbering: true },
+    vocab: { text: EXAMPLES.vocab.living, mode: 'en-ko', layout: '2col', count: 'all' },
+    math: { ops: ['add', 'sub'], mixed: false, level: 1, style: 'horizontal', count: 10 }
+  };
+}
+let state = defaultState();
+let mathQuestions = [];
+let toastTimer = null;
+
+function saveState(){
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){ /* 저장 불가 환경 무시 */ }
+}
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return;
+    const saved = JSON.parse(raw);
+    if(!saved || typeof saved !== 'object') return;
+
+    if(['dictation', 'vocab', 'math'].indexOf(saved.tab) >= 0) state.tab = saved.tab;
+    if(typeof saved.answerKey === 'boolean') state.answerKey = saved.answerKey;
+
+    if(saved.titles && typeof saved.titles === 'object'){
+      ['dictation', 'vocab', 'math'].forEach(k => {
+        if(typeof saved.titles[k] === 'string') state.titles[k] = saved.titles[k].slice(0, 44);
+      });
+    }
+    if(saved.dictation && typeof saved.dictation === 'object'){
+      const d = saved.dictation;
+      if(typeof d.text === 'string') state.dictation.text = d.text;
+      if(d.style === 'grid' || d.style === 'underline') state.dictation.style = d.style;
+      if(['auto', '1', '2', '3'].indexOf(d.lines) >= 0) state.dictation.lines = d.lines;
+      if(typeof d.numbering === 'boolean') state.dictation.numbering = d.numbering;
+    }
+    if(saved.vocab && typeof saved.vocab === 'object'){
+      const v = saved.vocab;
+      if(typeof v.text === 'string') state.vocab.text = v.text;
+      if(['en-ko', 'ko-en', 'blank'].indexOf(v.mode) >= 0) state.vocab.mode = v.mode;
+      if(['1col', '2col'].indexOf(v.layout) >= 0) state.vocab.layout = v.layout;
+      if(v.count === 'all' || /^\d+$/.test(String(v.count))) state.vocab.count = String(v.count);
+    }
+    if(saved.math && typeof saved.math === 'object'){
+      const m = saved.math;
+      if(Array.isArray(m.ops)){
+        const ops = m.ops.filter(o => ALL_OPS.indexOf(o) >= 0);
+        if(ops.length) state.math.ops = ops;
+      }
+      if(typeof m.mixed === 'boolean') state.math.mixed = m.mixed;
+      if([1, 2, 3].indexOf(Number(m.level)) >= 0) state.math.level = Number(m.level);
+      if(m.style === 'horizontal' || m.style === 'vertical') state.math.style = m.style;
+      if([10, 20, 30].indexOf(Number(m.count)) >= 0) state.math.count = Number(m.count);
+    }
+  }catch(e){
+    state = defaultState();
+  }
+}
+
+/* ============================================================
+   받아쓰기 · 단어 파싱
+   ============================================================ */
+function getDictationSentences(){
+  return state.dictation.text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+}
+
+function cleanPart(s){
+  return String(s).replace(/^[\s"'“”‘’]+|[\s"'“”‘’]+$/g, '').replace(/\s+/g, ' ').trim();
+}
+
+function parseVocabText(text){
+  const items = [];
+  const bad = [];
+  String(text || '').split(/\r?\n/).forEach(raw => {
+    const line = raw.trim();
+    if(!line) return;
+    let word = '', meaning = '';
+    if(line.indexOf('\t') >= 0){
+      const i = line.indexOf('\t');
+      word = line.slice(0, i); meaning = line.slice(i + 1);
+    } else if(/[,，]/.test(line)){
+      const i = line.search(/[,，]/);
+      word = line.slice(0, i); meaning = line.slice(i + 1);
+    } else if(/\s[-–—]\s/.test(line)){
+      const m = line.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+      if(m){ word = m[1]; meaning = m[2]; }
+    } else if(/[-–—]/.test(line)){
+      const m = line.match(/^(.+)[-–—](.+)$/);
+      if(m){ word = m[1]; meaning = m[2]; }
+    } else {
+      const m = line.match(/^([A-Za-z][A-Za-z'.\-\s]*?)\s+((?=\S*[가-힣])\S.*)$/);
+      if(m){ word = m[1]; meaning = m[2]; }
+    }
+    word = cleanPart(word); meaning = cleanPart(meaning);
+    if(word && meaning) items.push({ word: word, meaning: meaning });
+    else bad.push(line);
+  });
+  return { items: items, bad: bad };
+}
+
+// 'apple' → [{ch:'a',blank:false},{ch:'p',blank:true},{ch:'p',blank:true},{ch:'l',blank:false},{ch:'e',blank:false}]
+function blankPattern(word){
+  const chars = Array.from(String(word));
+  const letterIdx = [];
+  chars.forEach((ch, i) => { if(/[A-Za-z]/.test(ch)) letterIdx.push(i); });
+  const n = letterIdx.length;
+  const blankSet = new Set();
+  if(n === 2){
+    blankSet.add(letterIdx[1]);
+  } else if(n >= 3){
+    const cnt = Math.floor((n - 1) / 2);
+    for(let k = 1; k <= cnt; k++) blankSet.add(letterIdx[k]);
+  }
+  return chars.map((ch, i) => ({ ch: ch, blank: blankSet.has(i) }));
+}
+
+function blankDisplay(word){
+  return blankPattern(word).map(p => p.ch === ' ' ? ' ' : (p.blank ? '_' : p.ch)).join('');
+}
+
+function shuffleTextLines(text){
+  const lines = String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if(lines.length < 2) return text;
+  const orig = lines.join('\n');
+  for(let t = 0; t < 8; t++){
+    for(let i = lines.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = lines[i]; lines[i] = lines[j]; lines[j] = tmp;
+    }
+    if(lines.join('\n') !== orig) break;
+  }
+  return lines.join('\n');
+}
+
+/* ============================================================
+   수학 문제 생성 (음수 없음 · 나눗셈 정수 · 중복 최소화)
+   ============================================================ */
+function genSimple(op, level){
+  if(op === 'add'){
+    if(level === 1){
+      if(Math.random() < 0.35){ const a = randInt(2, 9), b = randInt(2, 9); return { kind: 'simple', op: op, a: a, b: b, answer: a + b }; }
+      const a = randInt(10, 60);
+      const b = randInt(1, Math.min(39, 99 - a));
+      return { kind: 'simple', op: op, a: a, b: b, answer: a + b };
+    }
+    if(level === 2){ const a = randInt(10, 999), b = randInt(10, 999); return { kind: 'simple', op: op, a: a, b: b, answer: a + b }; }
+    const a = randInt(1000, 99999), b = randInt(1000, 99999);
+    return { kind: 'simple', op: op, a: a, b: b, answer: a + b };
+  }
+  if(op === 'sub'){
+    if(level === 1){
+      if(Math.random() < 0.3){ const a = randInt(3, 9), b = randInt(1, a - 1); return { kind: 'simple', op: op, a: a, b: b, answer: a - b }; }
+      const a = randInt(11, 99), b = randInt(1, a - 1);
+      return { kind: 'simple', op: op, a: a, b: b, answer: a - b };
+    }
+    if(level === 2){ const a = randInt(30, 999), b = randInt(10, a - 1); return { kind: 'simple', op: op, a: a, b: b, answer: a - b }; }
+    const a = randInt(2000, 99999), b = randInt(1000, a - 1);
+    return { kind: 'simple', op: op, a: a, b: b, answer: a - b };
+  }
+  if(op === 'mul'){
+    if(level === 1){ const a = randInt(2, 9), b = randInt(2, 9); return { kind: 'simple', op: op, a: a, b: b, answer: a * b }; }
+    if(level === 2){
+      if(Math.random() < 0.65){ const a = randInt(11, 99), b = randInt(2, 9); return { kind: 'simple', op: op, a: a, b: b, answer: a * b }; }
+      const a = randInt(12, 49), b = randInt(11, 29);
+      return { kind: 'simple', op: op, a: a, b: b, answer: a * b };
+    }
+    if(Math.random() < 0.5){ const a = randInt(11, 99), b = randInt(11, 99); return { kind: 'simple', op: op, a: a, b: b, answer: a * b }; }
+    const a = randInt(100, 999), b = randInt(11, 99);
+    return { kind: 'simple', op: op, a: a, b: b, answer: a * b };
+  }
+  // 나눗셈: 항상 나머지 0
+  if(level === 1){ const b = randInt(2, 9), c = randInt(2, 9), a = b * c; return { kind: 'simple', op: 'div', a: a, b: b, answer: c }; }
+  if(level === 2){ const b = randInt(2, 9), c = randInt(2, 99), a = b * c; return { kind: 'simple', op: 'div', a: a, b: b, answer: c }; }
+  const b = randInt(12, 99), c = randInt(11, 99), a = b * c;
+  return { kind: 'simple', op: 'div', a: a, b: b, answer: c };
+}
+
+function genExpression(){
+  const t = randInt(1, 10);
+  let text = '', answer = 0;
+  if(t === 1){
+    const a = randInt(10, 99), b = randInt(2, 9), c = randInt(2, 9);
+    text = a + ' + ' + b + ' × ' + c; answer = a + b * c;
+  } else if(t === 2){
+    const a = randInt(11, 99), b = randInt(2, 9), c = randInt(10, 99);
+    text = a + ' × ' + b + ' + ' + c; answer = a * b + c;
+  } else if(t === 3){
+    const b = randInt(2, 9), c = randInt(2, 9), p = b * c, a = p + randInt(5, 99);
+    text = a + ' − ' + b + ' × ' + c; answer = a - p;
+  } else if(t === 4){
+    const a = randInt(11, 99), b = randInt(2, 9), p = a * b, c = randInt(5, p - 1);
+    text = a + ' × ' + b + ' − ' + c; answer = p - c;
+  } else if(t === 5){
+    const a = randInt(11, 99), b = randInt(11, 99), c = randInt(2, 9);
+    text = '(' + a + ' + ' + b + ') × ' + c; answer = (a + b) * c;
+  } else if(t === 6){
+    const a = randInt(30, 99), b = randInt(10, a - 1), c = randInt(2, 9);
+    text = '(' + a + ' − ' + b + ') × ' + c; answer = (a - b) * c;
+  } else if(t === 7){
+    const b = randInt(2, 9), q = randInt(2, 12), a = b * q, c = randInt(10, 99);
+    text = a + ' ÷ ' + b + ' + ' + c; answer = q + c;
+  } else if(t === 8){
+    const c = randInt(2, 9), q = randInt(2, 9), b = c * q, a = randInt(10, 99);
+    text = a + ' + ' + b + ' ÷ ' + c; answer = a + q;
+  } else if(t === 9){
+    let c, q, total;
+    do { c = randInt(2, 9); q = randInt(2, 9); total = c * q; } while(total < 14);
+    const a = randInt(5, total - 5), b = total - a;
+    text = '(' + a + ' + ' + b + ') ÷ ' + c; answer = q;
+  } else {
+    const b = randInt(2, 9), q = randInt(3, 12), a = b * q, c = randInt(1, q - 1);
+    text = a + ' ÷ ' + b + ' − ' + c; answer = q - c;
+  }
+  return { kind: 'expr', op: 'expr', text: text, answer: answer };
+}
+
+function questionKey(q){
+  return q.kind === 'expr' ? ('e:' + q.text) : (q.op + ':' + q.a + ':' + q.b);
+}
+
+function pickOp(ops, mixed){
+  const pool = mixed ? ALL_OPS : ((ops && ops.length) ? ops : ['add']);
+  return pick(pool);
+}
+
+function generateMathQuestions(opts){
+  const ops = opts.ops, mixed = !!opts.mixed, level = Number(opts.level) || 1, count = Number(opts.count) || 10;
+  const list = [];
+  const seen = new Set();
+  const wantExpr = mixed && level === 3;
+  let guard = 0;
+  while(list.length < count && guard < count * 150){
+    guard++;
+    let q;
+    if(wantExpr && (list.length % 2 === 1)) q = genExpression();
+    else q = genSimple(pickOp(ops, mixed), level);
+    const key = questionKey(q);
+    if(seen.has(key)) continue;
+    seen.add(key);
+    list.push(q);
+  }
+  // 안전장치: 고유 문제가 부족하면 중복 허용해 개수 채움
+  let extra = 0;
+  while(list.length < count && extra < count * 60){
+    extra++;
+    let q;
+    if(wantExpr && (list.length % 2 === 1)) q = genExpression();
+    else q = genSimple(pickOp(ops, mixed), level);
+    list.push(q);
+  }
+  return list;
+}
+
+function mathExprText(q){
+  return q.kind === 'expr' ? q.text : (q.a + ' ' + SYM[q.op] + ' ' + q.b);
+}
+
+function regenerateMath(isUserClick){
+  const m = state.math;
+  let qs = generateMathQuestions({ ops: m.ops, mixed: m.mixed, level: m.level, count: m.count });
+  if(isUserClick && mathQuestions && mathQuestions.length){
+    const prev = mathQuestions.map(questionKey).join('|');
+    for(let t = 0; t < 12; t++){
+      if(qs.map(questionKey).join('|') !== prev) break;
+      qs = generateMathQuestions({ ops: m.ops, mixed: m.mixed, level: m.level, count: m.count });
+    }
+  }
+  mathQuestions = qs;
+}
+
+/* ============================================================
+   HTML 빌더 — 시험지
+   ============================================================ */
+function emptyBody(msg){
+  return '<div class="empty-body">' + msg + '</div>';
+}
+
+function pageHtml(opt){
+  const countText = opt.countText || ('총 ' + opt.total + '문항');
+  return '<section class="page">' +
+    '<header class="sheet-head">' +
+      '<h2 class="sheet-title">' + esc(opt.title) + '</h2>' +
+      '<div class="sheet-info">' +
+        '<div class="f f-name"><span class="lbl">이름</span><span class="ln"></span></div>' +
+        '<div class="f f-date"><span class="lbl">날짜</span><span class="ln w3"></span><span class="unit">년</span><span class="ln w2"></span><span class="unit">월</span><span class="ln w2"></span><span class="unit">일</span></div>' +
+        '<div class="f f-score"><span class="lbl">점수</span><span class="ln w3"></span><span class="unit">/ ' + opt.total + '점</span></div>' +
+      '</div>' +
+      '<div class="sheet-meta"><span class="instr">' + esc(opt.instruction) + '</span><span class="count">' + countText + '</span></div>' +
+    '</header>' +
+    '<div class="sheet-body" data-maxgrow="' + (opt.maxGrow || '1.25') + '">' + opt.body + '</div>' +
+  '</section>';
+}
+
+function answerPageHtml(opt){
+  return '<section class="page answer-page">' +
+    '<header class="sheet-head">' +
+      '<div class="answer-top"><span class="answer-chip">정답지</span><h2 class="sheet-title left">' + esc(opt.title) + '</h2></div>' +
+      '<div class="sheet-meta"><span class="instr">' + esc(opt.note || '채점 기준: 각 1점') + '</span><span class="count">총 ' + opt.total + '문항</span></div>' +
+    '</header>' +
+    '<div class="sheet-body" data-maxgrow="' + (opt.maxGrow || '1.3') + '">' + opt.body + '</div>' +
+  '</section>';
+}
+
+function stageHtml(html){
+  return '<div class="page-stage"><div class="page-holder">' + html + '</div></div>';
+}
+
+function dictationItemHtml(sentence, n, d){
+  const chars = Array.from(sentence.replace(/\s+/g, ' ')).length;
+  const rows = d.lines === 'auto' ? Math.max(1, Math.ceil(chars / DICT_COLS)) : Number(d.lines);
+  const isGrid = d.style === 'grid';
+  const cellCls = isGrid ? 'cell' : 'ucell';
+  const rowCls = isGrid ? 'cell-row' : 'u-row';
+  let rowsHtml = '';
+  for(let r = 0; r < rows; r++){
+    rowsHtml += '<div class="' + rowCls + '">' + new Array(DICT_COLS + 1).join('<span class="' + cellCls + '"></span>') + '</div>';
+  }
+  return '<div class="d-item">' +
+    (d.numbering ? '<span class="d-num">' + n + '</span>' : '') +
+    '<div class="d-write">' + rowsHtml + '</div>' +
+  '</div>';
+}
+
+function dictationSpec(){
+  const d = state.dictation;
+  const sentences = getDictationSentences();
+  const total = sentences.length;
+  const spec = {
+    title: (state.titles.dictation || '').trim() || DEFAULT_TITLES.dictation,
+    instruction: '선생님이 읽어 주는 문장을 바르게 받아쓰세요.',
+    total: total,
+    items: sentences.map((s, i) => dictationItemHtml(s, i + 1, d)),
+    gridClass: 'd-list',
+    gridAttrs: '',
+    maxGrow: '1.12',
+    emptyMsg: '받아쓰기 문장을 입력하면<br>여기에 시험지가 만들어집니다.',
+    answerHtml: null,
+    answerNote: '채점 기준: 각 1점 (맞춤법·띄어쓰기 포함)',
+    answerMaxGrow: '1.3',
+    minSingleFit: 0.62
+  };
+  if(total > 0){
+    spec.answerHtml = '<div class="ans-list' + (total > 12 ? ' two-col' : '') + '">' +
+      sentences.map((s, i) => '<div class="ans-item"><span class="ans-num">' + (i + 1) + '</span><span class="ans-text">' + esc(s) + '</span></div>').join('') +
+      '</div>';
+  }
+  return spec;
+}
+
+function vocabItemHtml(item, n, v){
+  const layout2 = v.layout === '2col';
+  let content = '';
+  if(v.mode === 'en-ko' || v.mode === 'ko-en'){
+    const prompt = v.mode === 'en-ko' ? item.word : item.meaning;
+    if(layout2){
+      content = '<div class="v-top"><span class="v-num">' + n + '</span><span class="v-prompt">' + esc(prompt) + '</span></div><div class="v-blank-line"></div>';
+    } else {
+      content = '<span class="v-num">' + n + '</span><span class="v-prompt">' + esc(prompt) + '</span><span class="v-blank-line"></span>';
+    }
+  } else {
+    const boxes = blankPattern(item.word).map(p => {
+      if(p.ch === ' ') return '<span class="lspace"></span>';
+      return '<span class="lbox' + (p.blank ? ' blank' : '') + '">' + (p.blank ? '' : esc(p.ch)) + '</span>';
+    }).join('');
+    if(layout2){
+      content = '<div class="v-top"><span class="v-num">' + n + '</span><span class="v-lboxes">' + boxes + '</span></div><div class="v-hint">' + esc(item.meaning) + '</div>';
+    } else {
+      content = '<span class="v-num">' + n + '</span><span class="v-lboxes">' + boxes + '</span><span class="v-hint inline">' + esc(item.meaning) + '</span>';
+    }
+  }
+  return '<div class="v-item ' + (layout2 ? 'card' : 'row') + '">' + content + '</div>';
+}
+
+function vocabSpec(){
+  const v = state.vocab;
+  const parsed = parseVocabText(v.text);
+  const all = parsed.items;
+  const totalAll = all.length;
+  let shown = all;
+  if(v.count !== 'all'){
+    const lim = Math.min(Number(v.count) || totalAll, totalAll);
+    if(lim < totalAll) shown = all.slice(0, lim);
+  }
+  const total = shown.length;
+  const instruction = v.mode === 'en-ko' ? '다음 영어 단어의 알맞은 우리말 뜻을 쓰세요.'
+    : v.mode === 'ko-en' ? '다음 우리말에 알맞은 영어 단어를 쓰세요.'
+    : '빈칸에 들어갈 알파벳을 써넣으세요. (작은 글씨는 뜻 힌트)';
+  const spec = {
+    title: (state.titles.vocab || '').trim() || DEFAULT_TITLES.vocab,
+    instruction: instruction,
+    total: total,
+    items: shown.map((it, i) => vocabItemHtml(it, i + 1, v)),
+    gridClass: v.layout === '2col' ? 'v-grid' : 'v-list',
+    gridAttrs: '',
+    maxGrow: '1.3',
+    emptyMsg: '단어를 한 줄에 하나씩<br><b>단어, 뜻</b> 형식으로 입력해 주세요.',
+    answerHtml: null,
+    answerNote: '채점 기준: 각 1점',
+    answerMaxGrow: '1.3'
+  };
+  if(total > 0){
+    spec.answerHtml = '<div class="ans-vlist">' + shown.map((it, i) =>
+      '<div class="ans-item"><span class="ans-num">' + (i + 1) + '</span><span class="v-ans-word">' + esc(it.word) + '</span><span class="v-ans-sep">—</span><span class="v-ans-mean">' + esc(it.meaning) + '</span></div>'
+    ).join('') + '</div>';
+  }
+  return spec;
+}
+
+function mathColumns(level, style, mixed){
+  if(style === 'vertical'){
+    if(mixed && level === 3) return 2;
+    return level === 1 ? 5 : level === 2 ? 4 : 3;
+  }
+  if(level === 1) return 3;
+  if(level === 2) return 3;
+  return 2;
+}
+
+function mathHorizItem(q, n){
+  const eq = q.kind === 'expr' ? (esc(q.text) + ' =') : (q.a + ' ' + SYM[q.op] + ' ' + q.b + ' =');
+  return '<div class="m-item"><span class="m-num">' + n + '</span><span class="m-expr">' + eq + '</span><span class="m-ansline"></span></div>';
+}
+
+function mathVertItem(q, n){
+  if(q.kind === 'expr') return mathHorizItem(q, n);
+  if(q.op === 'div'){
+    const d = String(q.a).length;
+    return '<div class="m-item-vert"><span class="m-num">' + n + '</span>' +
+      '<div class="v-calc v-calc-div" style="--d:' + d + '">' +
+        '<div class="v-div"><span class="v-divisor">' + q.b + '</span><span class="v-paren">)</span><span class="v-dividend">' + q.a + '</span></div>' +
+      '</div></div>';
+  }
+  const digits = Math.max(String(q.a).length, String(q.b).length, String(q.answer).length);
+  return '<div class="m-item-vert"><span class="m-num">' + n + '</span>' +
+    '<div class="v-calc" style="--d:' + digits + '">' +
+      '<div class="v-line"><span class="v-op"></span><span class="v-val">' + q.a + '</span></div>' +
+      '<div class="v-line"><span class="v-op">' + SYM[q.op] + '</span><span class="v-val">' + q.b + '</span></div>' +
+      '<div class="v-rule"></div>' +
+    '</div></div>';
+}
+
+function mathSpec(){
+  const m = state.math;
+  const qs = mathQuestions;
+  const total = qs.length;
+  const isVert = m.style === 'vertical';
+  const cols = mathColumns(m.level, m.style, m.mixed);
+  const spec = {
+    title: (state.titles.math || '').trim() || DEFAULT_TITLES.math,
+    instruction: isVert ? '다음 계산을 세로셈으로 풀어 보세요.' : '다음 계산을 하여 답을 쓰세요.',
+    total: total,
+    items: qs.map((q, i) => isVert ? mathVertItem(q, i + 1) : mathHorizItem(q, i + 1)),
+    gridClass: 'm-grid ' + (isVert ? 'vert' : 'horiz'),
+    gridAttrs: 'style="grid-template-columns:repeat(' + cols + ', minmax(0, 1fr));"',
+    maxGrow: isVert ? '1.35' : '1.45',
+    emptyMsg: '연산을 선택하면 문제가 만들어집니다.',
+    answerHtml: null,
+    answerNote: '채점 기준: 각 1점',
+    answerMaxGrow: '1.3'
+  };
+  if(total > 0){
+    const hasExpr = qs.some(q => q.kind === 'expr');
+    if(hasExpr){
+      spec.answerNote = '채점 기준: 각 1점 (괄호·곱셈·나눗셈 먼저)';
+      spec.answerHtml = '<div class="ans-list two-col">' + qs.map((q, i) =>
+        '<div class="ans-item"><span class="ans-num">' + (i + 1) + '</span><span class="ans-expr">' + esc(mathExprText(q)) + ' =</span><span class="ans-val">' + q.answer + '</span></div>'
+      ).join('') + '</div>';
+    } else {
+      const acols = total >= 26 ? 5 : 4;
+      spec.answerHtml = '<div class="ans-math" style="grid-template-columns:repeat(' + acols + ', minmax(0, 1fr));">' + qs.map((q, i) =>
+        '<div class="ans-item"><span class="ans-num">' + (i + 1) + '</span><span class="ans-val">' + q.answer + '</span></div>'
+      ).join('') + '</div>';
+    }
+  }
+  return spec;
+}
+
+/*
+  spec을 실제 페이지 HTML 배열로 조립합니다.
+  - 한 쪽에 여유 있게(fit 0.8 이상) 들어가면 1쪽으로
+  - 글자가 너무 작아져야 하면 fit 1 기준으로 한 쪽에 들어가는 만큼씩 나누어
+    자동으로 여러 쪽에 나눕니다. (내용이 잘리거나 어정쩡하게 넘치지 않음)
+*/
+function composePages(spec){
+  const pagesEl = $('#pages');
+  const out = { htmls: [], multi: false, mainCount: 0 };
+  const MIN_SINGLE_FIT = spec.minSingleFit || 0.8;
+
+  const mkMain = (itemsArr, countText) => pageHtml({
+    title: spec.title,
+    instruction: spec.instruction,
+    total: spec.total,
+    body: '<div class="' + spec.gridClass + '"' + (spec.gridAttrs ? ' ' + spec.gridAttrs : '') + '>' + itemsArr.join('') + '</div>',
+    maxGrow: spec.maxGrow,
+    countText: countText
+  });
+
+  if(spec.items.length === 0){
+    out.htmls.push(pageHtml({
+      title: spec.title, instruction: spec.instruction, total: 0,
+      body: emptyBody(spec.emptyMsg), maxGrow: spec.maxGrow
+    }));
+    out.mainCount = 1;
+    return out;
+  }
+
+  // 1) 단일 쪽 시도
+  const singleHtml = mkMain(spec.items, null);
+  pagesEl.innerHTML = stageHtml(singleHtml);
+  fitAllPages();
+  const sBody = pagesEl.querySelector('.page .sheet-body');
+  const fit = parseFloat(sBody.style.getPropertyValue('--fit') || '1');
+  const overflowing = sBody.scrollHeight > sBody.clientHeight + 0.5;
+
+  if(!overflowing && fit >= MIN_SINGLE_FIT - 0.0001){
+    out.htmls.push(singleHtml);
+    out.mainCount = 1;
+  } else {
+    // 2) 자동 쪽 나눔 (fit 1 기준으로 greedy)
+    pagesEl.innerHTML = stageHtml(mkMain([], null));
+    const mBody = pagesEl.querySelector('.page .sheet-body');
+    const mGrid = mBody.firstElementChild;
+    mBody.style.setProperty('--fit', '1');
+    const avail = mBody.clientHeight;
+    const groups = [];
+    let cur = [];
+    spec.items.forEach(itemHtml => {
+      mGrid.insertAdjacentHTML('beforeend', itemHtml);
+      if(mBody.scrollHeight > avail + 0.5 && cur.length > 0){
+        mGrid.removeChild(mGrid.lastElementChild);
+        groups.push(cur);
+        cur = [itemHtml];
+        mGrid.innerHTML = itemHtml;
+      } else {
+        cur.push(itemHtml);
+      }
+    });
+    if(cur.length) groups.push(cur);
+    const totalPages = groups.length;
+    groups.forEach((g, i) => {
+      out.htmls.push(mkMain(g, '총 ' + spec.total + '문항 · ' + (i + 1) + '/' + totalPages + '쪽'));
+    });
+    out.multi = true;
+    out.mainCount = totalPages;
+  }
+
+  if(state.answerKey && spec.answerHtml){
+    out.htmls.push(answerPageHtml({
+      title: spec.title,
+      total: spec.total,
+      note: spec.answerNote,
+      body: spec.answerHtml,
+      maxGrow: spec.answerMaxGrow
+    }));
+  }
+  return out;
+}
+
+/* ============================================================
+   자동 맞춤(fit) · 미리보기 배율
+   ============================================================ */
+function fitAllPages(){
+  $$('.page').forEach(page => {
+    const body = page.querySelector('.sheet-body');
+    if(!body) return;
+    body.style.setProperty('--fit', '1');
+    if(body.querySelector('.empty-body')) return;
+    const maxGrow = parseFloat(body.dataset.maxgrow || '1.25');
+    const avail = body.clientHeight;
+    if(avail <= 0) return;
+    // scrollHeight는 최소한 clientHeight와 같으므로 여유분은 0.5px만 둡니다.
+    const over = () => body.scrollHeight > avail + 0.5;
+
+    let fit = 1, steps = 0;
+    while(over() && fit > 0.45 && steps++ < 30){
+      fit = Math.max(0.45, +(fit - 0.04).toFixed(2));
+      body.style.setProperty('--fit', String(fit));
+    }
+    let best = fit;
+    steps = 0;
+    while(fit < maxGrow - 0.001 && steps++ < 20){
+      const next = Math.min(maxGrow, +(fit + 0.04).toFixed(2));
+      body.style.setProperty('--fit', String(next));
+      if(over()){
+        body.style.setProperty('--fit', String(best));
+        break;
+      }
+      fit = next; best = next;
+    }
+  });
+}
+
+// 문제 수가 적어 여백이 남을 때는 줄 간격을 고르게 펼쳐 A4를 꽉 차게 보이도록 합니다.
+function spreadAllPages(){
+  $$('.page').forEach(page => {
+    const body = page.querySelector('.sheet-body');
+    if(!body) return;
+    const grid = body.firstElementChild;
+    if(!grid) return;
+    body.style.paddingTop = '';
+    grid.style.rowGap = '';
+    grid.style.paddingTop = '';
+    if(grid.classList.contains('d-list') || grid.classList.contains('empty-body')) return;
+    const kids = Array.prototype.slice.call(grid.children);
+    if(kids.length < 2) return;
+    const padB = parseFloat(getComputedStyle(body).paddingBottom) || 0;
+    const avail = body.clientHeight - padB;
+    if(avail <= 0) return;
+
+    const gridTop = grid.offsetTop;
+    const rowMap = new Map();
+    kids.forEach(k => {
+      const top = k.offsetTop - gridTop;
+      const bottom = top + k.offsetHeight;
+      if(!rowMap.has(top)) rowMap.set(top, bottom);
+      else rowMap.set(top, Math.max(rowMap.get(top), bottom));
+    });
+    const tops = Array.from(rowMap.keys()).sort((a, b) => a - b);
+    const R = tops.length;
+    if(R < 2) return;
+    // 정답 숫자만 나열하는 수학 정답지는 줄이 적을 때 위쪽에 가지런히 둡니다.
+    if(grid.classList.contains('ans-math') && R < 5) return;
+    let sumH = 0;
+    for(let i = 0; i < R; i++) sumH += rowMap.get(tops[i]) - tops[i];
+    const firstTop = tops[0];
+    const contentH = Math.max.apply(null, Array.from(rowMap.values())) - firstTop;
+    if(contentH >= avail * 0.94) return;
+
+    // space-evenly: 위·아래·줄 사이 여백을 모두 같게 해 A4를 고르게 채웁니다.
+    const gap = Math.max(0, (avail - sumH) / (R + 1));
+    const padTop = gap;
+
+    grid.style.rowGap = gap.toFixed(1) + 'px';
+    grid.style.paddingTop = padTop.toFixed(1) + 'px';
+    // 실제 넘침은 padding-box( clientHeight ) 기준으로 검사해야 합니다.
+    if(body.scrollHeight > body.clientHeight + 0.5){
+      grid.style.rowGap = '';
+      grid.style.paddingTop = '';
+    }
+  });
+}
+
+function applyPreviewZoom(){
+  const pagesEl = $('#pages');
+  if(!pagesEl) return;
+  const width = pagesEl.clientWidth;
+  if(!width) return;
+  const zoom = Math.min(1, width / PAGE_W);
+  pagesEl.style.setProperty('--zoom', String(zoom));
+  $$('.page-stage', pagesEl).forEach(stage => {
+    stage.style.height = (PAGE_H * zoom) + 'px';
+  });
+}
+
+let zoomRaf = null;
+function scheduleZoom(){
+  if(zoomRaf) cancelAnimationFrame(zoomRaf);
+  zoomRaf = requestAnimationFrame(() => { zoomRaf = null; applyPreviewZoom(); });
+}
+
+/* ============================================================
+   컨트롤 동기화
+   ============================================================ */
+function setSegActive(btn, on){
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+function syncVocabCountOptions(total){
+  const sel = $('#vocabCountSelect');
+  const opts = [{ v: 'all', label: '전체 (' + total + '개)' }];
+  [5, 10, 15, 20, 25, 30].forEach(k => { if(k < total) opts.push({ v: String(k), label: k + '개' }); });
+  const wanted = opts.some(o => o.v === state.vocab.count) ? state.vocab.count : 'all';
+  if(state.vocab.count !== wanted) state.vocab.count = wanted;
+  const key = opts.map(o => o.v).join(',');
+  if(sel.dataset.key !== key){
+    sel.innerHTML = opts.map(o => '<option value="' + o.v + '">' + o.label + '</option>').join('');
+    sel.dataset.key = key;
+  }
+  sel.value = state.vocab.count;
+}
+
+function syncControls(){
+  // 탭
+  $$('.tab').forEach(t => {
+    const on = t.dataset.tab === state.tab;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+
+  // 공통
+  const ti = $('#titleInput');
+  const tv = state.titles[state.tab] || '';
+  if(ti.value !== tv) ti.value = tv;
+  ti.placeholder = TITLE_PLACEHOLDERS[state.tab] || '';
+  $('#answerToggle').checked = state.answerKey;
+
+  // 받아쓰기
+  const d = state.dictation;
+  const dt = $('#dictText');
+  if(dt.value !== d.text) dt.value = d.text;
+  $$('[data-dict-style]').forEach(b => setSegActive(b, b.dataset.dictStyle === d.style));
+  $$('[data-dict-lines]').forEach(b => setSegActive(b, b.dataset.dictLines === d.lines));
+  $('#dictNumbering').checked = d.numbering;
+  $$('[data-dict-example]').forEach(b => b.classList.toggle('active', EXAMPLES.dictation[b.dataset.dictExample] === d.text));
+  const dn = getDictationSentences().length;
+  const dc = $('#dictCount');
+  dc.textContent = dn ? ('총 ' + dn + '문장이 입력되었습니다.') : '문장을 입력해 주세요.';
+  dc.className = 'parse-note' + (dn ? '' : ' muted');
+
+  // 영어 단어
+  const v = state.vocab;
+  const vt = $('#vocabText');
+  if(vt.value !== v.text) vt.value = v.text;
+  $$('input[name="vocabMode"]').forEach(r => { r.checked = (r.value === v.mode); });
+  $$('[data-vocab-layout]').forEach(b => setSegActive(b, b.dataset.vocabLayout === v.layout));
+  $$('[data-vocab-example]').forEach(b => b.classList.toggle('active', EXAMPLES.vocab[b.dataset.vocabExample] === v.text));
+  const parsed = parseVocabText(v.text);
+  syncVocabCountOptions(parsed.items.length);
+  const vc = $('#vocabCount');
+  if(!v.text.trim()){
+    vc.textContent = '단어를 입력해 주세요.';
+    vc.className = 'parse-note muted';
+    vc.removeAttribute('title');
+  } else if(parsed.bad.length){
+    vc.textContent = '인식 ' + parsed.items.length + '개 · 인식 실패 ' + parsed.bad.length + '줄 (예: ' + (parsed.bad[0].length > 16 ? parsed.bad[0].slice(0, 16) + '…' : parsed.bad[0]) + ')';
+    vc.className = 'parse-note warn';
+    vc.title = '인식하지 못한 줄:\n' + parsed.bad.join('\n');
+  } else {
+    vc.textContent = parsed.items.length + '개 단어가 인식되었습니다.';
+    vc.className = 'parse-note';
+    vc.removeAttribute('title');
+  }
+
+  // 수학
+  const m = state.math;
+  $$('[data-math-op]').forEach(b => {
+    const key = b.dataset.mathOp;
+    if(key === 'mixed'){
+      b.disabled = false;
+      b.classList.toggle('active', m.mixed);
+      b.setAttribute('aria-pressed', m.mixed ? 'true' : 'false');
+    } else {
+      b.disabled = m.mixed;
+      const on = !m.mixed && m.ops.indexOf(key) >= 0;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  });
+  $$('input[name="mathLevel"]').forEach(r => { r.checked = (Number(r.value) === m.level); });
+  $$('[data-math-style]').forEach(b => setSegActive(b, b.dataset.mathStyle === m.style));
+  $$('[data-math-count]').forEach(b => setSegActive(b, Number(b.dataset.mathCount) === m.count));
+}
+
+/* ============================================================
+   렌더
+   ============================================================ */
+function render(){
+  document.body.dataset.tab = state.tab;
+  syncControls();
+
+  const pagesEl = $('#pages');
+  const spec = state.tab === 'dictation' ? dictationSpec()
+    : state.tab === 'vocab' ? vocabSpec()
+    : mathSpec();
+  const built = composePages(spec);
+  const pages = built.htmls;
+
+  pagesEl.innerHTML = pages.map(stageHtml).join('');
+
+  fitAllPages();
+  if(built.multi){
+    // 나뉜 여러 쪽은 같은 글자 크기로 통일합니다 (가장 작은 쪽 기준).
+    const bodies = $$('.page .sheet-body', pagesEl).slice(0, built.mainCount);
+    let minFit = 1;
+    bodies.forEach(b => { const f = parseFloat(b.style.getPropertyValue('--fit') || '1'); if(f < minFit) minFit = f; });
+    let guard = 0;
+    while(guard++ < 12){
+      bodies.forEach(b => b.style.setProperty('--fit', String(minFit)));
+      if(!bodies.some(b => b.scrollHeight > b.clientHeight + 0.5)) break;
+      minFit = Math.max(0.4, +(minFit - 0.02).toFixed(2));
+    }
+  }
+  spreadAllPages();
+  applyPreviewZoom();
+
+  const pc = $('#pageCount');
+  pc.textContent = 'A4 · ' + pages.length + '쪽' + (state.answerKey ? ' (정답지 포함)' : '');
+
+  saveState();
+}
+
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.remove('show'); }, 2200);
+}
+
+/* ============================================================
+   이벤트
+   ============================================================ */
+function bindEvents(){
+  // 탭 전환
+  $$('.tab').forEach(t => t.addEventListener('click', () => {
+    if(state.tab === t.dataset.tab) return;
+    state.tab = t.dataset.tab;
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+
+  // 공통
+  $('#titleInput').addEventListener('input', e => {
+    state.titles[state.tab] = e.target.value;
+    render();
+  });
+  $('#answerToggle').addEventListener('change', e => {
+    state.answerKey = e.target.checked;
+    render();
+  });
+
+  // 인쇄
+  const doPrint = () => {
+    render();
+    requestAnimationFrame(() => { window.print(); });
+  };
+  $('#printBtn').addEventListener('click', doPrint);
+  $('#printBtnMobile').addEventListener('click', doPrint);
+
+  // 받아쓰기
+  $$('[data-dict-example]').forEach(b => b.addEventListener('click', () => {
+    state.dictation.text = EXAMPLES.dictation[b.dataset.dictExample];
+    render();
+    toast(b.dataset.dictExample === 'easy' ? '초1~2 쉬운 문장 예시를 불러왔어요.' : '초3~4 맞춤법 도전 문장 예시를 불러왔어요.');
+  }));
+  $('#dictText').addEventListener('input', e => {
+    state.dictation.text = e.target.value;
+    render();
+  });
+  $$('[data-dict-style]').forEach(b => b.addEventListener('click', () => {
+    state.dictation.style = b.dataset.dictStyle;
+    render();
+  }));
+  $$('[data-dict-lines]').forEach(b => b.addEventListener('click', () => {
+    state.dictation.lines = b.dataset.dictLines;
+    render();
+  }));
+  $('#dictNumbering').addEventListener('change', e => {
+    state.dictation.numbering = e.target.checked;
+    render();
+  });
+  $('#dictShuffle').addEventListener('click', () => {
+    const cur = state.dictation.text;
+    const next = shuffleTextLines(cur);
+    if(next === cur){ toast('문장을 2개 이상 입력하면 섞을 수 있어요.'); return; }
+    state.dictation.text = next;
+    $('#dictText').value = next;
+    render();
+    toast('문장 순서를 섞었어요.');
+  });
+
+  // 영어 단어
+  $$('[data-vocab-example]').forEach(b => b.addEventListener('click', () => {
+    state.vocab.text = EXAMPLES.vocab[b.dataset.vocabExample];
+    render();
+    toast(b.dataset.vocabExample === 'living' ? '초등 기초 생활 단어 예시를 불러왔어요.' : '초등 필수 동사·형용사 예시를 불러왔어요.');
+  }));
+  $('#vocabText').addEventListener('input', e => {
+    state.vocab.text = e.target.value;
+    render();
+  });
+  $$('input[name="vocabMode"]').forEach(r => r.addEventListener('change', () => {
+    if(r.checked){ state.vocab.mode = r.value; render(); }
+  }));
+  $$('[data-vocab-layout]').forEach(b => b.addEventListener('click', () => {
+    state.vocab.layout = b.dataset.vocabLayout;
+    render();
+  }));
+  $('#vocabCountSelect').addEventListener('change', e => {
+    state.vocab.count = e.target.value;
+    render();
+  });
+  $('#vocabShuffle').addEventListener('click', () => {
+    const cur = state.vocab.text;
+    const next = shuffleTextLines(cur);
+    if(next === cur){ toast('단어를 2개 이상 입력하면 섞을 수 있어요.'); return; }
+    state.vocab.text = next;
+    $('#vocabText').value = next;
+    render();
+    toast('단어 순서를 섞었어요.');
+  });
+
+  // 수학
+  $$('[data-math-op]').forEach(b => b.addEventListener('click', () => {
+    const key = b.dataset.mathOp;
+    const m = state.math;
+    if(key === 'mixed'){
+      m.mixed = !m.mixed;
+    } else {
+      if(m.mixed){ toast('사칙 혼합을 끄면 따로 고를 수 있어요.'); return; }
+      const idx = m.ops.indexOf(key);
+      if(idx >= 0){
+        if(m.ops.length === 1){ toast('연산을 최소 한 가지는 선택해 주세요.'); return; }
+        m.ops.splice(idx, 1);
+      } else {
+        m.ops.push(key);
+      }
+    }
+    regenerateMath(false);
+    render();
+  }));
+  $$('input[name="mathLevel"]').forEach(r => r.addEventListener('change', () => {
+    if(r.checked){
+      state.math.level = Number(r.value);
+      regenerateMath(false);
+      render();
+    }
+  }));
+  $$('[data-math-style]').forEach(b => b.addEventListener('click', () => {
+    state.math.style = b.dataset.mathStyle;
+    render();
+  }));
+  $$('[data-math-count]').forEach(b => b.addEventListener('click', () => {
+    state.math.count = Number(b.dataset.mathCount);
+    regenerateMath(false);
+    render();
+  }));
+  $('#mathRegen').addEventListener('click', () => {
+    regenerateMath(true);
+    render();
+    toast('새 문제를 만들었어요.');
+  });
+
+  window.addEventListener('resize', scheduleZoom);
+}
+
+/* ============================================================
+   시작 · 테스트용 API
+   ============================================================ */
+function init(){
+  loadState();
+  bindEvents();
+  regenerateMath(false);
+  render();
+}
+
+window.__studySheet = {
+  getState: () => state,
+  generateMathQuestions: generateMathQuestions,
+  genExpression: genExpression,
+  genSimple: genSimple,
+  parseVocabText: parseVocabText,
+  blankPattern: blankPattern,
+  blankDisplay: blankDisplay,
+  mathExprText: mathExprText,
+  questionKey: questionKey,
+  EXAMPLES: EXAMPLES,
+  fitAllPages: fitAllPages,
+  composePages: composePages,
+  dictationSpec: dictationSpec,
+  vocabSpec: vocabSpec,
+  mathSpec: mathSpec
+};
+
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+
+})();
+</script>
+</body>
+</html>
